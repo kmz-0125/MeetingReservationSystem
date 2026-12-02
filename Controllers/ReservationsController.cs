@@ -16,6 +16,8 @@ namespace MeetingReservationSystem.Controllers
     {
         private readonly AppDbContext _context;
         private readonly UserManager<ApplicationUser> _userManager;
+        static readonly TimeSpan openTime = new TimeSpan(9, 0, 0);
+        static readonly TimeSpan closeTime = new TimeSpan(19, 0, 0);
 
         public ReservationsController(AppDbContext context, UserManager<ApplicationUser> userManager)
         {
@@ -23,9 +25,11 @@ namespace MeetingReservationSystem.Controllers
             _userManager = userManager;
         }
 
+        // 会議室一覧取得
         private async Task<List<SelectListItem>> LoadRoomsAsync()
         {
             var rooms = await _context.Rooms
+                .OrderBy(r => r.RoomId)
                 .Select(r => new SelectListItem
                 {
                     Text = r.RoomName,
@@ -34,6 +38,25 @@ namespace MeetingReservationSystem.Controllers
                 .ToListAsync();
 
             return rooms;
+        }
+
+        // 予約時刻の開始時刻、終了時刻、日付またぎのチェック
+        private void ValidateReservationTime(DateTime start, DateTime end)
+        {
+            if (start.TimeOfDay < openTime)
+            {
+                ModelState.AddModelError("StartTime", "開始時刻は9:00以降を指定してください");
+            }
+
+            if (end.TimeOfDay > closeTime)
+            {
+                ModelState.AddModelError("EndTime", "終了時刻は19:00までを指定してください");
+            }
+
+            if (start.Date != end.Date)
+            {
+                ModelState.AddModelError("EndTime", "日付をまたぐ予約はできません");
+            }
         }
 
         // GET: /Reservations/Index
@@ -78,13 +101,21 @@ namespace MeetingReservationSystem.Controllers
                 return View(model);
             }
 
+            // 開始・終了時刻の判定
             if (start >= end)
             {
                 ModelState.AddModelError("EndTime", "終了時刻は開始時刻より後にしてください");
+            }
+
+            ValidateReservationTime(start, end);
+
+            if (!ModelState.IsValid)
+            {
                 model.Rooms = await LoadRoomsAsync();
                 return View(model);
             }
 
+            // 会議室のチェック
             var existRoom = await _context.Rooms
                 .FirstOrDefaultAsync(r => r.RoomId == model.RoomId);
 
@@ -95,6 +126,7 @@ namespace MeetingReservationSystem.Controllers
                 return View(model);
             }
 
+            // 予約人数のチェック
             if (model.ParticipantCount > existRoom.Capacity)
             {
                 ModelState.AddModelError("ParticipantCount", "予約人数が会議室の定員を超えています。");
