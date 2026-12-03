@@ -115,6 +115,9 @@ namespace MeetingReservationSystem.Controllers
                 return View(model);
             }
 
+            DateTimeOffset startUtc = TimeHelper.ToUtcFromJst(start);
+            DateTimeOffset endUtc = TimeHelper.ToUtcFromJst(end);
+
             // 会議室のチェック
             var existRoom = await _context.Rooms
                 .FirstOrDefaultAsync(r => r.RoomId == model.RoomId);
@@ -134,13 +137,24 @@ namespace MeetingReservationSystem.Controllers
                 return View(model);
             }
 
+            // 重複チェック
+            bool isOverlapped = await _context.Reservations
+                .AnyAsync(existing => existing.RoomId == model.RoomId && !existing.IsCancelled && endUtc > existing.StartTime && startUtc < existing.EndTime);
+
+            if (isOverlapped)
+            {
+                ModelState.AddModelError(string.Empty, "その時間帯は、すでに予約されています");
+                model.Rooms = await LoadRoomsAsync();
+                return View(model);
+            }
+
             var reservation = new Reservation
             {
                 UserId = userId,
                 Title = model.Title,
                 RoomId = model.RoomId,
-                StartTime = TimeHelper.ToUtcFromJst(start),
-                EndTime = TimeHelper.ToUtcFromJst(end),
+                StartTime = startUtc,
+                EndTime = endUtc,
                 ParticipantCount = model.ParticipantCount,
                 Announcement = model.Announcement,
             };
