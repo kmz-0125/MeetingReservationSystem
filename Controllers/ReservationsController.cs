@@ -65,6 +65,7 @@ namespace MeetingReservationSystem.Controllers
             var reservations = await _context.Reservations
                 .Include(r => r.Room)
                 .Include(r => r.User)
+                .OrderBy(r => r.StartTime)
                 .ToListAsync();
 
             return View(reservations);
