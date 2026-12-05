@@ -13,9 +13,18 @@
         }
 
         // utc→jst
-        public static DateTime ToJstFromUtc(DateTimeOffset utcDateTimeOffset)
+        public static DateTimeOffset ToJstFromUtc(DateTimeOffset utcDateTimeOffset)
         {
             return utcDateTimeOffset.ToOffset(JstOffset).DateTime;
+        }
+
+        // 指定した時刻が過去かの判定(現在の分は含まない)
+        public static bool IsPastTime(DateTimeOffset targetTime)
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            DateTimeOffset nowMinute = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute, 0, TimeSpan.Zero);
+
+            return targetTime < nowMinute;
         }
     }
 }
