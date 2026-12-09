@@ -58,6 +58,40 @@ namespace MeetingReservationSystem.Controllers
                 ModelState.AddModelError("EndTime", "日付をまたぐ予約はできません");
             }
         }
+        private async Task<bool> ValidateReservationAsync(int? id, int roomId, int participantCount, DateTime start, DateTime end)
+        {
+            DateTimeOffset startUtc = TimeHelper.ToUtcFromJst(start);
+            DateTimeOffset endUtc = TimeHelper.ToUtcFromJst(end);
+
+            // 会議室のチェック
+            var existRoom = await _context.Rooms
+                .FirstOrDefaultAsync(r => r.RoomId == roomId);
+
+            if (existRoom == null)
+            {
+                ModelState.AddModelError("RoomId", "会議室が存在しません");
+                return false;
+            }
+
+            // 予約人数のチェック
+            if (participantCount > existRoom.Capacity)
+            {
+                ModelState.AddModelError("ParticipantCount", "予約人数が会議室の定員を超えています。");
+            }
+
+            ValidateReservationTime(start, end);
+
+            //重複(DBの予約 existing のうち、existing.Id が、編集中の予約の Id と違うものを対象にする。Create では id が null)
+            bool isOverlapped = await _context.Reservations
+                .AnyAsync(existing => existing.RoomId == roomId && !existing.IsCancelled && endUtc > existing.StartTime && startUtc < existing.EndTime && (id == null || existing.Id != id));
+            if (isOverlapped)
+            {
+                ModelState.AddModelError(string.Empty, "その時間帯は、すでに予約されています");
+                return false;
+            }
+
+            return ModelState.IsValid;
+        }
 
         // GET: /Reservations/Index
         public async Task<IActionResult> Index()
@@ -108,7 +142,13 @@ namespace MeetingReservationSystem.Controllers
                 ModelState.AddModelError("EndTime", "終了時刻は開始時刻より後にしてください");
             }
 
-            ValidateReservationTime(start, end);
+            if (!ModelState.IsValid)
+            {
+                model.Rooms = await LoadRoomsAsync();
+                return View(model);
+            }
+
+            await ValidateReservationAsync(null, model.RoomId, model.ParticipantCount, start, end);
 
             if (!ModelState.IsValid)
             {
@@ -118,36 +158,6 @@ namespace MeetingReservationSystem.Controllers
 
             DateTimeOffset startUtc = TimeHelper.ToUtcFromJst(start);
             DateTimeOffset endUtc = TimeHelper.ToUtcFromJst(end);
-
-            // 会議室のチェック
-            var existRoom = await _context.Rooms
-                .FirstOrDefaultAsync(r => r.RoomId == model.RoomId);
-
-            if (existRoom == null)
-            {
-                ModelState.AddModelError("RoomId", "会議室が存在しません");
-                model.Rooms = await LoadRoomsAsync();
-                return View(model);
-            }
-
-            // 予約人数のチェック
-            if (model.ParticipantCount > existRoom.Capacity)
-            {
-                ModelState.AddModelError("ParticipantCount", "予約人数が会議室の定員を超えています。");
-                model.Rooms = await LoadRoomsAsync();
-                return View(model);
-            }
-
-            // 重複チェック
-            bool isOverlapped = await _context.Reservations
-                .AnyAsync(existing => existing.RoomId == model.RoomId && !existing.IsCancelled && endUtc > existing.StartTime && startUtc < existing.EndTime);
-
-            if (isOverlapped)
-            {
-                ModelState.AddModelError(string.Empty, "その時間帯は、すでに予約されています");
-                model.Rooms = await LoadRoomsAsync();
-                return View(model);
-            }
 
             var reservation = new Reservation
             {
