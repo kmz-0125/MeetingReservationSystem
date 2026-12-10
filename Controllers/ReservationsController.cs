@@ -127,7 +127,8 @@ namespace MeetingReservationSystem.Controllers
             }
 
             var userId = _userManager.GetUserId(User);
-            if (userId is null) return Challenge();
+            if (userId is null)
+                return Challenge();
 
             // StartTime EndTimeのnullチェック、DateTimeにキャスト
             if (model.StartTime is not DateTime start || model.EndTime is not DateTime end)
@@ -142,22 +143,26 @@ namespace MeetingReservationSystem.Controllers
                 ModelState.AddModelError("EndTime", "終了時刻は開始時刻より後にしてください");
             }
 
-            if (!ModelState.IsValid)
-            {
-                model.Rooms = await LoadRoomsAsync();
-                return View(model);
-            }
-
-            await ValidateReservationAsync(null, model.RoomId, model.ParticipantCount, start, end);
-
-            if (!ModelState.IsValid)
-            {
-                model.Rooms = await LoadRoomsAsync();
-                return View(model);
-            }
-
             DateTimeOffset startUtc = TimeHelper.ToUtcFromJst(start);
             DateTimeOffset endUtc = TimeHelper.ToUtcFromJst(end);
+
+            if (TimeHelper.IsPastTime(startUtc))
+            {
+                ModelState.AddModelError("StartTime", "開始時刻は現在時刻以降を指定してください");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                model.Rooms = await LoadRoomsAsync();
+                return View(model);
+            }
+
+            // 部屋、予約人数、重複のチェック
+            if(!await ValidateReservationAsync(null, model.RoomId, model.ParticipantCount, start, end))
+            {
+                model.Rooms = await LoadRoomsAsync();
+                return View(model);
+            }
 
             var reservation = new Reservation
             {
