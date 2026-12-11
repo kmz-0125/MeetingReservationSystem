@@ -128,7 +128,9 @@ namespace MeetingReservationSystem.Controllers
 
             var userId = _userManager.GetUserId(User);
             if (userId is null)
+            {
                 return Challenge();
+            }
 
             // StartTime EndTimeのnullチェック、DateTimeにキャスト
             if (model.StartTime is not DateTime start || model.EndTime is not DateTime end)
@@ -158,7 +160,7 @@ namespace MeetingReservationSystem.Controllers
             }
 
             // 部屋、予約人数、重複のチェック
-            if(!await ValidateReservationAsync(null, model.RoomId, model.ParticipantCount, start, end))
+            if (!await ValidateReservationAsync(null, model.RoomId, model.ParticipantCount, start, end))
             {
                 model.Rooms = await LoadRoomsAsync();
                 return View(model);
@@ -179,6 +181,52 @@ namespace MeetingReservationSystem.Controllers
             await _context.SaveChangesAsync();
 
             return RedirectToAction("Index");
+        }
+
+        // GET: /Reservations/Edit
+        [HttpGet]
+        public async Task<IActionResult> Edit(int id)
+        {
+            var reservation = await _context.Reservations
+                .FirstOrDefaultAsync(r => r.Id == id);
+
+            var userId = _userManager.GetUserId(User);
+
+            if (reservation == null || userId is null || userId != reservation.UserId || reservation.IsCancelled || TimeHelper.IsPastTime(reservation.EndTime))
+            {
+                return NotFound();
+            }
+
+            DateTime startJst = TimeHelper.ToJstFromUtc(reservation.StartTime);
+            DateTime endJst = TimeHelper.ToJstFromUtc(reservation.EndTime);
+
+            var editReservation = new EditReservationViewModel
+            {
+                Id = reservation.Id,
+                Title = reservation.Title,
+                RoomId = reservation.RoomId,
+                StartTime = startJst,
+                EndTime = endJst,
+                ParticipantCount = reservation.ParticipantCount,
+                Announcement = reservation.Announcement,
+            };
+
+            editReservation.Rooms = await LoadRoomsAsync();
+            return View(editReservation);
+        }
+
+        // POST: /Reservations/Edit
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(EditReservationViewModel model)
+        {
+            if (!ModelState.IsValid)
+            {
+                model.Rooms = await LoadRoomsAsync();
+                return View(model);
+            }
+
+            return View(model);
         }
     }
 }

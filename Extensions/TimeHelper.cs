@@ -13,7 +13,7 @@
         }
 
         // utc→jst
-        public static DateTimeOffset ToJstFromUtc(DateTimeOffset utcDateTimeOffset)
+        public static DateTime ToJstFromUtc(DateTimeOffset utcDateTimeOffset)
         {
             return utcDateTimeOffset.ToOffset(JstOffset).DateTime;
         }
