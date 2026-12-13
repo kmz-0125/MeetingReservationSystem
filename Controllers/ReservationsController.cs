@@ -209,6 +209,7 @@ namespace MeetingReservationSystem.Controllers
                 EndTime = endJst,
                 ParticipantCount = reservation.ParticipantCount,
                 Announcement = reservation.Announcement,
+                IsStarted = TimeHelper.IsPastTime(reservation.StartTime),
             };
 
             editReservation.Rooms = await LoadRoomsAsync();
@@ -218,15 +219,96 @@ namespace MeetingReservationSystem.Controllers
         // POST: /Reservations/Edit
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Edit(EditReservationViewModel model)
+        public async Task<IActionResult> Edit(int id, EditReservationViewModel model)
         {
+            var reservation = await _context.Reservations
+                .FirstOrDefaultAsync(r => r.Id == id);
+
+            if (reservation == null)
+            {
+                return NotFound();
+            }
+
+            var userId = _userManager.GetUserId(User);
+
+            if (model.Id != id || userId is null || userId != reservation.UserId || reservation.IsCancelled || TimeHelper.IsPastTime(reservation.EndTime))
+            {
+                return NotFound();
+            }
+
+            bool isStarted = TimeHelper.IsPastTime(reservation.StartTime);
+            model.IsStarted = isStarted;
+
             if (!ModelState.IsValid)
             {
+                model.Title = reservation.Title;
                 model.Rooms = await LoadRoomsAsync();
                 return View(model);
             }
 
-            return View(model);
+            DateTime start;
+
+            // DBの開始時刻が現時刻より過去
+            if (isStarted)
+            {
+                start = TimeHelper.ToJstFromUtc(reservation.StartTime);
+            }
+            // DBの開始時刻が現時刻より未来
+            else
+            {
+                if (model.StartTime is not DateTime formStart)
+                {
+                    model.Title = reservation.Title;
+                    model.Rooms = await LoadRoomsAsync();
+                    return View(model);
+                }
+
+                start = formStart;
+            }
+
+            if (model.EndTime is not DateTime end)
+            {
+                model.Title = reservation.Title;
+                model.Rooms = await LoadRoomsAsync();
+                return View(model);
+            }
+
+            DateTimeOffset startUtc = TimeHelper.ToUtcFromJst(start);
+            DateTimeOffset endUtc = TimeHelper.ToUtcFromJst(end);
+
+            if (start >= end)
+            {
+                ModelState.AddModelError("EndTime", "終了時刻は開始時刻より後にしてください");
+            }
+
+            if (!isStarted && TimeHelper.IsPastTime(startUtc))
+            {
+                ModelState.AddModelError("StartTime", "開始時刻は現在時刻以降を指定してください");
+            }
+
+            if (!ModelState.IsValid)
+            {
+                model.Title = reservation.Title;
+                model.Rooms = await LoadRoomsAsync();
+                return View(model);
+            }
+
+            if (!await ValidateReservationAsync(id, model.RoomId, model.ParticipantCount, start, end))
+            {
+                model.Title = reservation.Title;
+                model.Rooms = await LoadRoomsAsync();
+                return View(model);
+            }
+
+            reservation.RoomId = model.RoomId;
+            reservation.StartTime = startUtc;
+            reservation.EndTime = endUtc;
+            reservation.ParticipantCount = model.ParticipantCount;
+            reservation.Announcement = model.Announcement;
+
+            await _context.SaveChangesAsync();
+
+            return RedirectToAction("Index");
         }
     }
 }

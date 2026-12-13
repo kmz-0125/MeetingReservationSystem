@@ -32,5 +32,7 @@ namespace MeetingReservationSystem.Models.ViewModels
         public string? Announcement { get; set; }
 
         public List<SelectListItem> Rooms { get; set; } = new List<SelectListItem>();
+
+        public bool IsStarted { get; set; }
     }
 }
