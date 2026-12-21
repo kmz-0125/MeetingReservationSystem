@@ -11,6 +11,10 @@
 	<a asp-action="Create" class="btn btn-primary">予約作成</a>
 </p>
 
+@{
+	string userId = ViewBag.UserId as string ?? "";
+}
+
 @if (!Model.Any())
 {
 	<p>まだ予約がありません。</p>
@@ -34,7 +38,7 @@ else
 		<tbody>
 			@foreach (var reservation in Model)
 			{
-				<tr>
+				<tr class="@(reservation.IsCancelled ? "text-decoration-line-through text-muted" : "")">
 					<td>@reservation.User?.FamilyName</td>
 					<td>@reservation.User?.FirstName</td>
 					<td>@reservation.Title</td>
@@ -45,13 +49,18 @@ else
 					</td>
 					<td>
 						@(TimeHelper.ToJstFromUtc(reservation.EndTime)
-											.ToString("yyyy/MM/dd HH:mm"))
+									.ToString("yyyy/MM/dd HH:mm"))
 					</td>
 					<td>@reservation.ParticipantCount</td>
 					<td>@reservation.Announcement</td>
 					<td>
-						<a asp-action="Edit" asp-route-id="@reservation.Id" class="btn btn-sm btn-secondary">編集</a>
-						<a asp-action="Delete" asp-route-id="@reservation.Id" class="btn btn-sm btn-danger">削除</a>
+						@if (reservation.UserId == userId && !reservation.IsCancelled && !(TimeHelper.IsPastTime(reservation.EndTime)))
+						{
+							<a asp-action="Edit" asp-route-id="@reservation.Id" class="btn btn-sm btn-secondary">編集</a>
+							<form asp-action="Cancel" asp-route-id="@reservation.Id" method="post" onsubmit="return confirm('この予約をキャンセルしますか?');" class="d-inline">
+								<button type="submit" class="btn btn-sm btn-danger ">キャンセル</button>
+							</form>
+						}
 					</td>
 				</tr>
 			}

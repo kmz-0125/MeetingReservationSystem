@@ -96,11 +96,15 @@ namespace MeetingReservationSystem.Controllers
         // GET: /Reservations/Index
         public async Task<IActionResult> Index()
         {
+            var userId = _userManager.GetUserId(User);
+
             var reservations = await _context.Reservations
                 .Include(r => r.Room)
                 .Include(r => r.User)
                 .OrderBy(r => r.StartTime)
                 .ToListAsync();
+            
+            ViewBag.UserId = userId;
 
             return View(reservations);
         }
