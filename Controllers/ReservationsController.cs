@@ -310,5 +310,27 @@ namespace MeetingReservationSystem.Controllers
 
             return RedirectToAction("Index");
         }
+
+        // POST
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Cancel(int id)
+        {
+            var reservation = await _context.Reservations
+                .FirstOrDefaultAsync(r => r.Id == id);
+
+            var userId = _userManager.GetUserId(User);
+
+            if (reservation == null || userId is null || userId != reservation.UserId || reservation.IsCancelled || (TimeHelper.IsPastTime(reservation.EndTime)))
+            {
+                return NotFound();
+            }
+
+            reservation.IsCancelled = true;
+
+            await _context.SaveChangesAsync();
+
+            return RedirectToAction("Index");
+        }
     }
 }
